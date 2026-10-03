@@ -1,0 +1,21 @@
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local configuration
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# Generated models and original model files
+backend/artifacts/
+*.pkl
+*.joblib
+
+# Frontend
+node_modules/
+dist/
