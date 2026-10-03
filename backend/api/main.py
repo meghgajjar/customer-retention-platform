@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 
 from backend.api.schemas import CustomerInput, PredictionResponse
 from backend.database import get_db
-from backend.models import PredictionRecord
+from backend.models import CustomerRecord, PredictionRecord
+from sqlalchemy.dialects.postgresql import insert
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -67,7 +68,10 @@ def predict(
     db: Session = Depends(get_db),
 ):
     # Preserve the original input, including null, for JSON storage.
-    input_data = customer.model_dump(mode="json")
+    input_data = customer.model_dump(
+        mode="json",
+        exclude={"customer_id"},
+    )
 
     # Use NaN only in the model's input frame.
     model_input = input_data.copy()
@@ -81,6 +85,7 @@ def predict(
     prediction = int(pipeline.predict(frame)[0])
 
     result = PredictionResponse(
+        customer_id=customer.customer_id,
         prediction_id=uuid4(),
         model_version=request.app.state.metadata["model_version"],
         created_at=datetime.now(timezone.utc),
@@ -95,6 +100,13 @@ def predict(
     )
 
     try:
+        if customer.customer_id is not None:
+            db.execute(
+                insert(CustomerRecord)
+                .values(customer_id=customer.customer_id)
+                .on_conflict_do_nothing(index_elements=["customer_id"])
+            )
+
         db.add(record)
         db.commit()
     except SQLAlchemyError:
@@ -152,12 +164,23 @@ from backend.api.schemas import PredictionPage
 def list_predictions(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    customer_id: str | None = Query(
+        default=None,
+        min_length=1,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$",
+    ),
     risk_level: Literal[
         "Low Risk", "Medium Risk", "High Risk"
     ] | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
     statement = select(PredictionRecord)
+
+    if customer_id is not None:
+        statement = statement.where(
+            PredictionRecord.customer_id == customer_id
+        )
 
     if risk_level is not None:
         statement = statement.where(

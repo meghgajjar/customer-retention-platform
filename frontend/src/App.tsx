@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 type RiskLevel = 'Low Risk' | 'Medium Risk' | 'High Risk'
 
 type Prediction = {
+  customer_id: string | null
   prediction_id: string
   model_version: string
   created_at: string
@@ -93,6 +94,7 @@ function HistoryTable({ risk, offset, onPageChange }: HistoryProps) {
             <caption className="sr-only">Saved customer churn predictions</caption>
             <thead>
               <tr>
+                <th scope="col">Customer ID</th>
                 <th scope="col">Prediction ID</th>
                 <th scope="col">Created</th>
                 <th scope="col">Churn probability</th>
@@ -104,6 +106,7 @@ function HistoryTable({ risk, offset, onPageChange }: HistoryProps) {
             <tbody>
               {page.items.map((item) => (
                 <tr key={item.prediction_id}>
+                  <td>{item.customer_id ?? "Unassigned"}</td>
                   <td className="identifier">{item.prediction_id}</td>
                   <td>
                     <time dateTime={item.created_at}>

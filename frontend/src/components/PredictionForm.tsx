@@ -80,6 +80,7 @@ export default function PredictionForm({ onSaved }: { onSaved: () => void }) {
     MonthlyCharges: '29.85',
     TotalCharges: '29.85',
   })
+  const [customerId, setCustomerId] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<PredictionResult | null>(null)
@@ -115,6 +116,7 @@ export default function PredictionForm({ onSaved }: { onSaved: () => void }) {
     setResult(null)
 
     const payload = {
+      customer_id: customerId.trim() || null,
       ...selections,
       SeniorCitizen: Number(selections.SeniorCitizen),
       tenure: Number(numbers.tenure),
@@ -171,6 +173,22 @@ export default function PredictionForm({ onSaved }: { onSaved: () => void }) {
         <fieldset disabled={submitting}>
           <legend className="sr-only">Customer details</legend>
           <div className="form-grid">
+            <label>
+              Customer ID (optional)
+              <input
+                type="text"
+                maxLength={64}
+                value={customerId}
+                placeholder="e.g. DEMO-001"
+                onChange={(event) => setCustomerId(event.target.value)}
+                aria-describedby="customer-id-help"
+              />
+              <small id="customer-id-help">
+                Reuse the same ID for this customer.
+                Start with a letter or number; use letters, numbers,
+                hyphens, or underscores.
+              </small>
+            </label>
             {selectFields.map((field) => {
               const isInternetField = internetFields.includes(field.name)
               const disabled =

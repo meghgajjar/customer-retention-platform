@@ -4,6 +4,8 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import (
+    ForeignKey,
+    func,
     CheckConstraint,
     DateTime,
     Float,
@@ -19,6 +21,17 @@ from backend.database import Base
 
 class PredictionRecord(Base):
     __tablename__ = "predictions"
+
+    customer_id: Mapped[str | None] = mapped_column(
+        String(64),
+        ForeignKey(
+            "customers.customer_id",
+            name="fk_predictions_customer_id",
+            ondelete="RESTRICT",
+        ),
+        nullable=True,
+        index=True,
+    )
 
     __table_args__ = (
         CheckConstraint(
@@ -63,4 +76,18 @@ class PredictionRecord(Base):
     risk_level: Mapped[str] = mapped_column(
         String(20),
         nullable=False,
+    )
+
+
+class CustomerRecord(Base):
+    __tablename__ = "customers"
+
+    customer_id: Mapped[str] = mapped_column(
+        String(64),
+        primary_key=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
     )

@@ -18,6 +18,13 @@ class CustomerInput(BaseModel):
         strict=True,
     )
 
+    customer_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$",
+    )
+
     gender: Literal["Female", "Male"]
     SeniorCitizen: int = Field(ge=0, le=1)
     Partner: YesNo
@@ -84,6 +91,7 @@ class CustomerInput(BaseModel):
 
 
 class PredictionResponse(BaseModel):
+    customer_id: str | None = None
     prediction_id: UUID
     model_version: str
     created_at: datetime

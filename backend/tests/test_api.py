@@ -320,3 +320,100 @@ def test_history_offset_beyond_results(client, isolated_db):
     assert response.status_code == 200
     assert response.json()["items"] == []
     assert response.json()["has_more"] is False
+
+
+def test_repeated_predictions_reuse_customer(client, customer, isolated_db):
+    from uuid import UUID, uuid4
+    from sqlalchemy import func, select
+    from backend.models import CustomerRecord, PredictionRecord
+
+    customer_id = f"TEST-{uuid4().hex}"
+    payload = {**customer, "customer_id": customer_id}
+
+    first = client.post("/api/v1/predictions", json=payload)
+    second = client.post("/api/v1/predictions", json=payload)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+
+    first_data = first.json()
+    second_data = second.json()
+
+    assert first_data["customer_id"] == customer_id
+    assert second_data["customer_id"] == customer_id
+    assert first_data["prediction_id"] != second_data["prediction_id"]
+
+    customer_count = isolated_db.scalar(
+        select(func.count()).select_from(CustomerRecord).where(
+            CustomerRecord.customer_id == customer_id
+        )
+    )
+    prediction_count = isolated_db.scalar(
+        select(func.count()).select_from(PredictionRecord).where(
+            PredictionRecord.customer_id == customer_id
+        )
+    )
+
+    assert customer_count == 1
+    assert prediction_count == 2
+
+    saved = isolated_db.get(
+        PredictionRecord, UUID(first_data["prediction_id"])
+    )
+    assert saved.input_data == customer
+
+    expected = app.state.pipeline.predict_proba(
+        pd.DataFrame([customer])
+    )[0, 1]
+    assert first_data["churn_probability"] == pytest.approx(expected)
+
+
+def test_customer_history_excludes_other_customers(client, customer):
+    from uuid import uuid4
+
+    customer_a = f"TEST-A-{uuid4().hex}"
+    customer_b = f"TEST-B-{uuid4().hex}"
+    expected_ids = set()
+
+    for customer_id in [customer_a, customer_a, customer_b]:
+        response = client.post(
+            "/api/v1/predictions",
+            json={**customer, "customer_id": customer_id},
+        )
+        assert response.status_code == 200
+
+        if customer_id == customer_a:
+            expected_ids.add(response.json()["prediction_id"])
+
+    history = client.get(
+        "/api/v1/predictions",
+        params={"customer_id": customer_a},
+    )
+
+    assert history.status_code == 200
+    page = history.json()
+
+    assert {item["prediction_id"] for item in page["items"]} == expected_ids
+    assert all(item["customer_id"] == customer_a for item in page["items"])
+    assert page["has_more"] is False
+
+    missing = client.get(
+        "/api/v1/predictions",
+        params={"customer_id": f"UNKNOWN-{uuid4().hex}"},
+    )
+    assert missing.status_code == 200
+    assert missing.json()["items"] == []
+
+
+@pytest.mark.parametrize("customer_id", ["", "bad/id", "x" * 65])
+def test_invalid_customer_id_is_rejected(client, customer, customer_id):
+    response = client.post(
+        "/api/v1/predictions",
+        json={**customer, "customer_id": customer_id},
+    )
+
+    assert response.status_code == 422
+    assert any(
+        error["loc"] == ["body", "customer_id"]
+        for error in response.json()["detail"]
+    )
