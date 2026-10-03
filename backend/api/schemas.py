@@ -90,3 +90,10 @@ class PredictionResponse(BaseModel):
     churn_probability: float = Field(ge=0, le=1)
     prediction: Literal[0, 1]
     risk_level: Literal["Low Risk", "Medium Risk", "High Risk"]
+
+
+class PredictionPage(BaseModel):
+    items: list[PredictionResponse]
+    limit: int
+    offset: int
+    has_more: bool

@@ -135,3 +135,62 @@ def get_prediction(
         record,
         from_attributes=True,
     )
+
+
+from typing import Literal
+
+from fastapi import Query
+from sqlalchemy import select
+
+from backend.api.schemas import PredictionPage
+
+
+@app.get(
+    "/api/v1/predictions",
+    response_model=PredictionPage,
+)
+def list_predictions(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    risk_level: Literal[
+        "Low Risk", "Medium Risk", "High Risk"
+    ] | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    statement = select(PredictionRecord)
+
+    if risk_level is not None:
+        statement = statement.where(
+            PredictionRecord.risk_level == risk_level
+        )
+
+    statement = (
+        statement
+        .order_by(
+            PredictionRecord.created_at.desc(),
+            PredictionRecord.prediction_id.desc(),
+        )
+        .offset(offset)
+        .limit(limit + 1)
+    )
+
+    try:
+        records = db.scalars(statement).all()
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Prediction history is temporarily unavailable.",
+        ) from None
+
+    return PredictionPage(
+        items=[
+            PredictionResponse.model_validate(
+                record, from_attributes=True
+            )
+            for record in records[:limit]
+        ],
+        limit=limit,
+        offset=offset,
+        has_more=len(records) > limit,
+    )

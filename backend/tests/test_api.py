@@ -213,3 +213,110 @@ def test_invalid_prediction_id_returns_422(client):
     )
 
     assert response.status_code == 422
+
+
+@pytest.fixture
+def history_records(isolated_db):
+    """Create predictable records inside the rollback-only transaction."""
+    from datetime import datetime, timezone
+    from uuid import UUID
+    from backend.models import PredictionRecord
+
+    records = []
+
+    for number, probability, risk in [
+        (1, 0.2, "Low Risk"),
+        (2, 0.5, "Medium Risk"),
+        (3, 0.8, "High Risk"),
+    ]:
+        record = PredictionRecord(
+            prediction_id=UUID(int=number),
+            model_version="test-history",
+            created_at=datetime(2100, 1, 1, tzinfo=timezone.utc),
+            input_data={"test_record": True},
+            churn_probability=probability,
+            prediction=int(probability >= 0.5),
+            risk_level=risk,
+        )
+        isolated_db.add(record)
+        records.append(record)
+
+    isolated_db.flush()
+    return records
+
+
+def test_history_pagination_and_order(client, history_records):
+    response = client.get(
+        "/api/v1/predictions",
+        params={"limit": 2, "offset": 0},
+    )
+
+    assert response.status_code == 200
+    page = response.json()
+
+    # Equal timestamps are ordered by prediction ID descending.
+    assert [item["prediction_id"] for item in page["items"]] == [
+        str(history_records[2].prediction_id),
+        str(history_records[1].prediction_id),
+    ]
+    assert page["limit"] == 2
+    assert page["offset"] == 0
+    assert page["has_more"] is True
+
+    next_response = client.get(
+        "/api/v1/predictions",
+        params={"limit": 1, "offset": 2},
+    )
+
+    assert next_response.status_code == 200
+    assert next_response.json()["items"][0]["prediction_id"] == str(
+        history_records[0].prediction_id
+    )
+
+
+def test_history_risk_filter(client, history_records):
+    response = client.get(
+        "/api/v1/predictions",
+        params={"risk_level": "High Risk"},
+    )
+
+    assert response.status_code == 200
+    items = response.json()["items"]
+
+    assert items
+    assert items[0]["prediction_id"] == str(
+        history_records[2].prediction_id
+    )
+    assert all(item["risk_level"] == "High Risk" for item in items)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"limit": 0},
+        {"limit": 101},
+        {"offset": -1},
+        {"risk_level": "Unknown Risk"},
+    ],
+)
+def test_invalid_history_query_is_rejected(client, params):
+    response = client.get("/api/v1/predictions", params=params)
+    assert response.status_code == 422
+
+
+def test_history_offset_beyond_results(client, isolated_db):
+    from sqlalchemy import func, select
+    from backend.models import PredictionRecord
+
+    count = isolated_db.scalar(
+        select(func.count()).select_from(PredictionRecord)
+    )
+
+    response = client.get(
+        "/api/v1/predictions",
+        params={"offset": count + 10},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["items"] == []
+    assert response.json()["has_more"] is False
