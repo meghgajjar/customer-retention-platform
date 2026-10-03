@@ -1,17 +1,21 @@
-"""Customer churn prediction API."""
+"""Customer churn prediction API with persistent history."""
 
 import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import joblib
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from backend.api.schemas import CustomerInput, PredictionResponse
+from backend.database import get_db
+from backend.models import PredictionRecord
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,7 +36,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Customer Retention API",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -57,23 +61,77 @@ def health(request: Request):
     "/api/v1/predictions",
     response_model=PredictionResponse,
 )
-def predict(customer: CustomerInput, request: Request):
-    values = customer.model_dump()
+def predict(
+    customer: CustomerInput,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    # Preserve the original input, including null, for JSON storage.
+    input_data = customer.model_dump(mode="json")
 
-    if values["TotalCharges"] is None:
-        values["TotalCharges"] = np.nan
+    # Use NaN only in the model's input frame.
+    model_input = input_data.copy()
+    if model_input["TotalCharges"] is None:
+        model_input["TotalCharges"] = np.nan
 
-    frame = pd.DataFrame([values])
+    frame = pd.DataFrame([model_input])
     pipeline = request.app.state.pipeline
 
     probability = float(pipeline.predict_proba(frame)[0, 1])
     prediction = int(pipeline.predict(frame)[0])
 
-    return PredictionResponse(
+    result = PredictionResponse(
         prediction_id=uuid4(),
         model_version=request.app.state.metadata["model_version"],
         created_at=datetime.now(timezone.utc),
         churn_probability=probability,
         prediction=prediction,
         risk_level=get_risk_level(probability),
+    )
+
+    record = PredictionRecord(
+        **result.model_dump(),
+        input_data=input_data,
+    )
+
+    try:
+        db.add(record)
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Prediction could not be saved. Please try again later.",
+        ) from None
+
+    # Return success only after the database commit succeeds.
+    return result
+
+
+@app.get(
+    "/api/v1/predictions/{prediction_id}",
+    response_model=PredictionResponse,
+)
+def get_prediction(
+    prediction_id: UUID,
+    db: Session = Depends(get_db),
+):
+    try:
+        record = db.get(PredictionRecord, prediction_id)
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Prediction history is temporarily unavailable.",
+        ) from None
+
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Prediction not found.",
+        )
+
+    return PredictionResponse.model_validate(
+        record,
+        from_attributes=True,
     )

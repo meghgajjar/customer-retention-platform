@@ -133,3 +133,83 @@ def test_contradictory_services_are_rejected(client, customer, changes):
         error["type"] == "value_error"
         for error in response.json()["detail"]
     )
+
+
+@pytest.fixture(autouse=True)
+def isolated_db():
+    """Roll back all database changes made by each API test."""
+    from sqlalchemy.orm import Session
+    from backend.database import engine, get_db
+
+    previous_overrides = app.dependency_overrides.copy()
+
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        session = Session(
+            bind=connection,
+            join_transaction_mode="create_savepoint",
+            expire_on_commit=False,
+        )
+
+        def override_get_db():
+            yield session
+
+        app.dependency_overrides[get_db] = override_get_db
+
+        try:
+            yield session
+        finally:
+            app.dependency_overrides.clear()
+            app.dependency_overrides.update(previous_overrides)
+            session.close()
+            transaction.rollback()
+
+
+def test_prediction_is_saved_and_retrievable(
+    client, customer, isolated_db
+):
+    from uuid import UUID
+    from backend.models import PredictionRecord
+
+    response = client.post("/api/v1/predictions", json=customer)
+    assert response.status_code == 200
+    created = response.json()
+
+    prediction_id = UUID(created["prediction_id"])
+
+    # Check the database row and original customer inputs.
+    isolated_db.expire_all()
+    record = isolated_db.get(PredictionRecord, prediction_id)
+
+    assert record is not None
+    assert record.input_data == customer
+    assert record.churn_probability == pytest.approx(
+        created["churn_probability"]
+    )
+
+    # Check the retrieval endpoint returns the stored result.
+    retrieved = client.get(
+        f"/api/v1/predictions/{prediction_id}"
+    )
+
+    assert retrieved.status_code == 200
+    assert retrieved.json() == created
+
+
+def test_unknown_prediction_returns_404(client):
+    from uuid import uuid4
+
+    response = client.get(
+        f"/api/v1/predictions/{uuid4()}"
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Prediction not found."
+
+
+def test_invalid_prediction_id_returns_422(client):
+    response = client.get(
+        "/api/v1/predictions/not-a-uuid"
+    )
+
+    assert response.status_code == 422
