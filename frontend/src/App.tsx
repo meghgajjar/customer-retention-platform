@@ -21,6 +21,7 @@ type PredictionPage = {
 }
 
 type HistoryProps = {
+  customerId: string
   risk: string
   offset: number
   onPageChange: (offset: number) => void
@@ -28,7 +29,7 @@ type HistoryProps = {
 
 const PAGE_SIZE = 10
 
-function HistoryTable({ risk, offset, onPageChange }: HistoryProps) {
+function HistoryTable({ risk, offset, customerId, onPageChange }: HistoryProps) {
   const [page, setPage] = useState<PredictionPage | null>(null)
   const [error, setError] = useState('')
 
@@ -40,6 +41,7 @@ function HistoryTable({ risk, offset, onPageChange }: HistoryProps) {
     })
 
     if (risk) params.set('risk_level', risk)
+    if (customerId) params.set('customer_id', customerId)
 
     async function loadHistory() {
       try {
@@ -67,7 +69,7 @@ function HistoryTable({ risk, offset, onPageChange }: HistoryProps) {
 
     void loadHistory()
     return () => controller.abort()
-  }, [risk, offset])
+  }, [risk, offset, customerId])
 
   if (error) {
     return (
@@ -155,7 +157,12 @@ function HistoryTable({ risk, offset, onPageChange }: HistoryProps) {
 }
 
 export default function App() {
-  const [query, setQuery] = useState({ risk: '', offset: 0 })
+  const [query, setQuery] = useState({
+    risk: '',
+    offset: 0,
+    customerId: '',
+  })
+  const [customerSearch, setCustomerSearch] = useState('')
   const [refresh, setRefresh] = useState(0)
 
   return (
@@ -178,7 +185,8 @@ export default function App() {
 
       <PredictionForm
         onSaved={() => {
-          setQuery({ risk: '', offset: 0 })
+          setQuery({ risk: '', offset: 0, customerId: '' })
+          setCustomerSearch('')
           setRefresh((value) => value + 1)
         }}
       />
@@ -189,12 +197,53 @@ export default function App() {
             <h2>Saved predictions</h2>
             <p>Newest first · Dates shown in your local time</p>
           </div>
+          <form
+            className="customer-search"
+            onSubmit={(event) => {
+              event.preventDefault()
+              setQuery((current) => ({
+                ...current,
+                customerId: customerSearch.trim(),
+                offset: 0,
+              }))
+            }}
+          >
+            <label className="filter">
+              Customer ID (exact match)
+              <input
+                type="text"
+                maxLength={64}
+                placeholder="e.g. DEMO-001"
+                value={customerSearch}
+                onChange={(event) => setCustomerSearch(event.target.value)}
+              />
+            </label>
+            <button type="submit">Apply</button>
+            <button
+              type="button"
+              onClick={() => {
+                setCustomerSearch('')
+                setQuery((current) => ({
+                  ...current,
+                  customerId: '',
+                  offset: 0,
+                }))
+              }}
+            >
+              Clear
+            </button>
+          </form>
+
           <label className="filter">
             Risk level
             <select
               value={query.risk}
               onChange={(event) =>
-                setQuery({ risk: event.target.value, offset: 0 })
+                setQuery((current) => ({
+                  ...current,
+                  risk: event.target.value,
+                  offset: 0,
+                }))
               }
             >
               <option value="">All risk levels</option>
@@ -206,7 +255,8 @@ export default function App() {
         </div>
 
         <HistoryTable
-          key={`${query.risk}:${query.offset}:${refresh}`}
+          key={`${query.customerId}:${query.risk}:${query.offset}:${refresh}`}
+          customerId={query.customerId}
           risk={query.risk}
           offset={query.offset}
           onPageChange={(offset) =>

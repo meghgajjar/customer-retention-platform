@@ -105,3 +105,30 @@ td { font-size: 13px; }
 @media (max-width: 580px) {
   .form-grid { grid-template-columns: 1fr; }
 }
+
+.toolbar { flex-wrap: wrap; }
+.customer-search {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.customer-search input {
+  width: 220px;
+  max-width: 100%;
+  font: inherit;
+  color: #18263b;
+  background: white;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.customer-search input:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
+}
+@media (max-width: 680px) {
+  .customer-search { width: 100%; }
+  .customer-search .filter,
+  .customer-search input { width: 100%; }
+}
