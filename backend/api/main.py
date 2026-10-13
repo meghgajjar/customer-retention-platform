@@ -42,12 +42,7 @@ app = FastAPI(
 )
 
 
-def get_risk_level(probability: float) -> str:
-    if probability < 0.35:
-        return "Low Risk"
-    if probability < 0.65:
-        return "Medium Risk"
-    return "High Risk"
+from backend.ml.risk import get_risk_level
 
 
 @app.get("/health")
@@ -217,3 +212,8 @@ def list_predictions(
         offset=offset,
         has_more=len(records) > limit,
     )
+
+
+from backend.api.batches import router as batch_router
+
+app.include_router(batch_router)
