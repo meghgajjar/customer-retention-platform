@@ -1,3 +1,4 @@
+import BatchPanel from './components/BatchPanel'
 import PredictionForm from './components/PredictionForm'
 import { useEffect, useState } from 'react'
 
@@ -190,6 +191,8 @@ export default function App() {
           setRefresh((value) => value + 1)
         }}
       />
+
+      <BatchPanel onFinished={() => setRefresh((value) => value + 1)} />
 
       <section className="panel" aria-label="Prediction history">
         <div className="toolbar">

@@ -192,3 +192,95 @@ def get_batch_status(
         finished_at=job.finished_at,
         error_message=job.error_message,
     )
+
+
+from fastapi import Query
+from backend.api.schemas import PredictionResponse
+from backend.models import PredictionRecord
+
+
+class BatchRowResult(BaseModel):
+    row_number: int
+    customer_id: str | None
+    status: Literal["pending", "succeeded", "failed"]
+    prediction: PredictionResponse | None
+    error_message: str | None
+
+
+class BatchRowPage(BaseModel):
+    items: list[BatchRowResult]
+    limit: int
+    offset: int
+    has_more: bool
+
+
+@router.get("/{job_id}/rows", response_model=BatchRowPage)
+def get_batch_rows(
+    job_id: UUID,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    row_status: Literal["pending", "succeeded", "failed"] | None = Query(
+        default=None, alias="status"
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        if db.get(BatchJobRecord, job_id) is None:
+            raise HTTPException(404, "Batch job not found.")
+
+        statement = (
+            select(BatchRowRecord, PredictionRecord)
+            .outerjoin(
+                PredictionRecord,
+                PredictionRecord.prediction_id
+                == BatchRowRecord.prediction_id,
+            )
+            .where(BatchRowRecord.job_id == job_id)
+        )
+
+        if row_status is not None:
+            statement = statement.where(
+                BatchRowRecord.status == row_status
+            )
+
+        records = db.execute(
+            statement
+            .order_by(BatchRowRecord.row_number)
+            .offset(offset)
+            .limit(limit + 1)
+        ).all()
+
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            503, "Batch results are temporarily unavailable."
+        ) from None
+
+    items = []
+    for row, prediction in records[:limit]:
+        customer_id = row.input_data.get("customer_id")
+        if isinstance(customer_id, str):
+            customer_id = customer_id.strip() or None
+
+        items.append(
+            BatchRowResult(
+                row_number=row.row_number,
+                customer_id=customer_id,
+                status=row.status,
+                prediction=(
+                    PredictionResponse.model_validate(
+                        prediction, from_attributes=True
+                    )
+                    if prediction is not None
+                    else None
+                ),
+                error_message=row.error_message,
+            )
+        )
+
+    return BatchRowPage(
+        items=items,
+        limit=limit,
+        offset=offset,
+        has_more=len(records) > limit,
+    )

@@ -359,3 +359,84 @@ def test_recovery_publish_failure_can_be_retried(
     publisher.side_effect = None
     report = recovery.recover_batches(job_id=job_id)
     assert report["submitted"] == [str(job_id)]
+
+
+def test_batch_rows_pagination_filtering_and_errors(client, customer):
+    invalid = dict(customer, tenure="not-a-number")
+    response = upload(client, [customer, invalid, customer])
+    assert response.status_code == 202
+    job_id = UUID(response.json()["job_id"])
+    url = f"/api/v1/batch-jobs/{job_id}/rows"
+
+    pending_response = client.get(url, params={"status": "pending"})
+    assert pending_response.status_code == 200
+    pending = pending_response.json()
+    assert len(pending["items"]) == 3
+    assert all(item["prediction"] is None for item in pending["items"])
+
+    assert worker.run_batch(job_id)["status"] == "completed"
+
+    first_response = client.get(url, params={"limit": 2})
+    assert first_response.status_code == 200
+    first = first_response.json()
+
+    assert [item["row_number"] for item in first["items"]] == [1, 2]
+    assert first["has_more"] is True
+    assert first["items"][0]["status"] == "succeeded"
+    assert first["items"][0]["prediction"]["prediction_id"]
+    assert first["items"][0]["error_message"] is None
+    assert first["items"][1]["status"] == "failed"
+    assert first["items"][1]["prediction"] is None
+    assert "tenure" in first["items"][1]["error_message"]
+
+    second = client.get(url, params={"limit": 2, "offset": 2}).json()
+    assert [item["row_number"] for item in second["items"]] == [3]
+    assert second["has_more"] is False
+
+    failed = client.get(url, params={"status": "failed"}).json()
+    assert [item["row_number"] for item in failed["items"]] == [2]
+
+    successful = client.get(url, params={"status": "succeeded"}).json()
+    assert [item["row_number"] for item in successful["items"]] == [1, 3]
+
+    pending = client.get(url, params={"status": "pending"}).json()
+    assert pending["items"] == []
+
+    beyond = client.get(url, params={"offset": 100}).json()
+    assert beyond["items"] == []
+    assert beyond["has_more"] is False
+
+
+def test_batch_rows_do_not_include_other_jobs(client, customer):
+    first = upload(client, [customer]).json()["job_id"]
+    second = upload(client, [customer, customer]).json()["job_id"]
+
+    first_rows = client.get(f"/api/v1/batch-jobs/{first}/rows").json()
+    second_rows = client.get(f"/api/v1/batch-jobs/{second}/rows").json()
+
+    assert len(first_rows["items"]) == 1
+    assert len(second_rows["items"]) == 2
+
+
+@pytest.mark.parametrize("params", [
+    {"limit": 0},
+    {"limit": 101},
+    {"offset": -1},
+    {"status": "unknown"},
+])
+def test_invalid_batch_rows_query(client, params):
+    response = client.get(
+        f"/api/v1/batch-jobs/{uuid4()}/rows",
+        params=params,
+    )
+    assert response.status_code == 422
+
+
+def test_unknown_batch_rows_returns_404(client):
+    response = client.get(f"/api/v1/batch-jobs/{uuid4()}/rows")
+    assert response.status_code == 404
+
+
+def test_invalid_batch_rows_id_returns_422(client):
+    response = client.get("/api/v1/batch-jobs/not-a-uuid/rows")
+    assert response.status_code == 422
