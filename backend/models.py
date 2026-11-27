@@ -199,3 +199,128 @@ class BatchRowRecord(Base):
     error_message: Mapped[str | None] = mapped_column(
         String(1000), nullable=True,
     )
+
+
+from sqlalchemy import Index, Text, text
+
+
+class RetentionCaseRecord(Base):
+    __tablename__ = "retention_cases"
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('open', 'in_progress', 'resolved')",
+            name="ck_retention_cases_status",
+        ),
+        CheckConstraint(
+            "priority IN ('low', 'medium', 'high')",
+            name="ck_retention_cases_priority",
+        ),
+        CheckConstraint(
+            "length(trim(title)) BETWEEN 1 AND 200",
+            name="ck_retention_cases_title",
+        ),
+        CheckConstraint(
+            "(status = 'resolved' AND resolved_at IS NOT NULL) OR "
+            "(status <> 'resolved' AND resolved_at IS NULL)",
+            name="ck_retention_cases_resolution",
+        ),
+        CheckConstraint(
+            "version >= 1",
+            name="ck_retention_cases_version",
+        ),
+        Index(
+            "uq_retention_cases_active_customer",
+            "customer_id",
+            unique=True,
+            postgresql_where=text(
+                "status IN ('open', 'in_progress')"
+            ),
+        ),
+    )
+
+    case_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True,
+    )
+    customer_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey(
+            "customers.customer_id",
+            name="fk_retention_cases_customer_id",
+            ondelete="RESTRICT",
+        ),
+        nullable=False,
+        index=True,
+    )
+    source_prediction_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey(
+            "predictions.prediction_id",
+            name="fk_retention_cases_prediction_id",
+            ondelete="RESTRICT",
+        ),
+        nullable=False,
+        index=True,
+    )
+    title: Mapped[str] = mapped_column(
+        String(200), nullable=False,
+    )
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="open",
+    )
+    priority: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="medium",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        index=True,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
+    version: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="1",
+    )
+
+    __mapper_args__ = {"version_id_col": version}
+
+
+class RetentionNoteRecord(Base):
+    __tablename__ = "retention_notes"
+
+    __table_args__ = (
+        CheckConstraint(
+            "length(trim(body)) BETWEEN 1 AND 5000",
+            name="ck_retention_notes_body",
+        ),
+    )
+
+    note_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True,
+    )
+    case_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey(
+            "retention_cases.case_id",
+            name="fk_retention_notes_case_id",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+        index=True,
+    )
+    body: Mapped[str] = mapped_column(
+        Text, nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )

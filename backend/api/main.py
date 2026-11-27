@@ -217,3 +217,8 @@ def list_predictions(
 from backend.api.batches import router as batch_router
 
 app.include_router(batch_router)
+
+
+from backend.api.cases import router as cases_router
+
+app.include_router(cases_router)

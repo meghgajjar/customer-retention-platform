@@ -1,3 +1,5 @@
+import RetentionPanel from './components/RetentionPanel'
+import CreateCaseButton from './components/CreateCaseButton'
 import BatchPanel from './components/BatchPanel'
 import PredictionForm from './components/PredictionForm'
 import { useEffect, useState } from 'react'
@@ -104,6 +106,7 @@ function HistoryTable({ risk, offset, customerId, onPageChange }: HistoryProps) 
                 <th scope="col">Risk level</th>
                 <th scope="col">Prediction</th>
                 <th scope="col">Model</th>
+                <th scope="col">Follow-up</th>
               </tr>
             </thead>
             <tbody>
@@ -126,6 +129,13 @@ function HistoryTable({ risk, offset, customerId, onPageChange }: HistoryProps) 
                   </td>
                   <td>{item.prediction === 1 ? 'Likely to churn' : 'Unlikely to churn'}</td>
                   <td>{item.model_version}</td>
+                  <td>
+                    <CreateCaseButton
+                      predictionId={item.prediction_id}
+                      customerId={item.customer_id}
+                      riskLevel={item.risk_level}
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -267,6 +277,8 @@ export default function App() {
           }
         />
       </section>
+
+      <RetentionPanel />
 
       <p className="footnote">
         Risk categories: Low below 35%, Medium from 35% to below 65%,

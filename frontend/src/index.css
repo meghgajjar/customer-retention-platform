@@ -217,3 +217,56 @@ td { font-size: 13px; }
   outline: 3px solid #93c5fd;
   outline-offset: 3px;
 }
+
+.case-action { min-width: 170px; max-width: 280px; }
+.case-action-message {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.case-action-error { color: #a5322a; }
+.case-muted { color: #58677c; font-size: 12px; }
+
+.retention-panel { margin-top: 24px; }
+.retention-detail { padding: 24px; border-top: 1px solid #e7ecf2; }
+.retention-detail h3 { margin: 0; }
+.retention-detail fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.retention-detail fieldset:disabled { opacity: .65; }
+.retention-title-cell {
+  white-space: normal;
+  min-width: 180px;
+  max-width: 360px;
+  overflow-wrap: anywhere;
+}
+.retention-note-form { margin: 28px 0; }
+.retention-note-form textarea {
+  width: 100%;
+  font: inherit;
+  line-height: 1.6;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  resize: vertical;
+}
+.retention-note-form textarea:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
+}
+.retention-note-form button { margin-top: 12px; }
+.retention-notes { list-style: none; margin: 0; padding: 0; }
+.retention-notes li { padding: 16px 0; border-bottom: 1px solid #e7ecf2; }
+.retention-notes time { color: #58677c; font-size: 12px; }
+.retention-notes p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  margin-bottom: 0;
+}
+.retention-success { color: #226341; }
