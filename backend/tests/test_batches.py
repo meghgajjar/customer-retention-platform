@@ -40,6 +40,8 @@ def batch_env(monkeypatch):
         monkeypatch.setattr(process_batch, "apply_async", publisher)
         monkeypatch.setattr(worker, "SessionLocal", sessions)
         app.dependency_overrides[get_db] = override_get_db
+        from backend.api.auth import require_access
+        app.dependency_overrides[require_access] = lambda: None
 
         try:
             yield sessions, publisher

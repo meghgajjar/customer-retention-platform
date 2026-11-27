@@ -1,3 +1,5 @@
+import AuthGate from './components/AuthGate'
+import { apiFetch } from './apiClient'
 import RetentionPanel from './components/RetentionPanel'
 import CreateCaseButton from './components/CreateCaseButton'
 import BatchPanel from './components/BatchPanel'
@@ -48,7 +50,7 @@ function HistoryTable({ risk, offset, customerId, onPageChange }: HistoryProps) 
 
     async function loadHistory() {
       try {
-        const response = await fetch(`/api/v1/predictions?${params}`, {
+        const response = await apiFetch(`/api/v1/predictions?${params}`, {
           signal: controller.signal,
         })
 
@@ -167,7 +169,7 @@ function HistoryTable({ risk, offset, customerId, onPageChange }: HistoryProps) 
   )
 }
 
-export default function App() {
+function Dashboard() {
   const [query, setQuery] = useState({
     risk: '',
     offset: 0,
@@ -285,5 +287,14 @@ export default function App() {
         High at 65% or above. The binary prediction uses a separate 50% threshold.
       </p>
     </main>
+  )
+}
+
+
+export default function App() {
+  return (
+    <AuthGate>
+      <Dashboard />
+    </AuthGate>
   )
 }

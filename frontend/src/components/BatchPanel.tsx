@@ -1,3 +1,4 @@
+import { apiFetch } from '../apiClient'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 
@@ -40,7 +41,7 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, options)
+  const response = await apiFetch(url, options)
   if (!response.ok) {
     const body = await response.json().catch(() => null)
     const message =

@@ -1,3 +1,4 @@
+import { apiFetch } from '../apiClient'
 import { useState } from 'react'
 
 type Props = {
@@ -31,7 +32,7 @@ export default function CreateCaseButton({
           : 'low'
 
     try {
-      const response = await fetch('/api/v1/cases', {
+      const response = await apiFetch('/api/v1/cases', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

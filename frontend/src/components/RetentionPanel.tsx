@@ -1,3 +1,4 @@
+import { apiFetch } from '../apiClient'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
@@ -28,7 +29,7 @@ type Page<T> = {
 const PAGE_SIZE = 10
 
 async function api<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, options)
+  const response = await apiFetch(url, options)
   const body = await response.json()
 
   if (!response.ok) {

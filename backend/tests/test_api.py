@@ -155,6 +155,8 @@ def isolated_db():
             yield session
 
         app.dependency_overrides[get_db] = override_get_db
+        from backend.api.auth import require_access
+        app.dependency_overrides[require_access] = lambda: None
 
         try:
             yield session

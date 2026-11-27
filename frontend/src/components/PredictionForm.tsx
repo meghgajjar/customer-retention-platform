@@ -1,3 +1,4 @@
+import { apiFetch } from '../apiClient'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 
@@ -127,7 +128,7 @@ export default function PredictionForm({ onSaved }: { onSaved: () => void }) {
     }
 
     try {
-      const response = await fetch('/api/v1/predictions', {
+      const response = await apiFetch('/api/v1/predictions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

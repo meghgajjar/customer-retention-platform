@@ -324,3 +324,80 @@ class RetentionNoteRecord(Base):
         nullable=False,
         server_default=func.now(),
     )
+
+
+from sqlalchemy import Boolean
+
+
+class UserRecord(Base):
+    __tablename__ = "users"
+
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('analyst', 'viewer')",
+            name="ck_users_role",
+        ),
+        CheckConstraint(
+            "username ~ '^[a-z0-9][a-z0-9_-]{2,49}$'",
+            name="ck_users_username",
+        ),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True,
+    )
+    username: Mapped[str] = mapped_column(
+        String(50), nullable=False, unique=True,
+    )
+    password_hash: Mapped[str] = mapped_column(
+        String(255), nullable=False,
+    )
+    role: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="viewer",
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true"),
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+
+class AuthSessionRecord(Base):
+    __tablename__ = "auth_sessions"
+
+    __table_args__ = (
+        CheckConstraint(
+            "expires_at > created_at",
+            name="ck_auth_sessions_expiry",
+        ),
+    )
+
+    token_hash: Mapped[str] = mapped_column(
+        String(64), primary_key=True,
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey(
+            "users.user_id",
+            name="fk_auth_sessions_user_id",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+        index=True,
+    )
+    csrf_token_hash: Mapped[str] = mapped_column(
+        String(64), nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        index=True,
+    )

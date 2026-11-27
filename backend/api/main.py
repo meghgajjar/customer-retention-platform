@@ -10,6 +10,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, Request
+from backend.api.auth import require_access
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -56,6 +57,7 @@ def health(request: Request):
 @app.post(
     "/api/v1/predictions",
     response_model=PredictionResponse,
+    dependencies=[Depends(require_access)],
 )
 def predict(
     customer: CustomerInput,
@@ -118,6 +120,7 @@ def predict(
 @app.get(
     "/api/v1/predictions/{prediction_id}",
     response_model=PredictionResponse,
+    dependencies=[Depends(require_access)],
 )
 def get_prediction(
     prediction_id: UUID,
@@ -155,6 +158,7 @@ from backend.api.schemas import PredictionPage
 @app.get(
     "/api/v1/predictions",
     response_model=PredictionPage,
+    dependencies=[Depends(require_access)],
 )
 def list_predictions(
     limit: int = Query(default=20, ge=1, le=100),
@@ -216,9 +220,14 @@ def list_predictions(
 
 from backend.api.batches import router as batch_router
 
-app.include_router(batch_router)
+app.include_router(batch_router, dependencies=[Depends(require_access)])
 
 
 from backend.api.cases import router as cases_router
 
-app.include_router(cases_router)
+app.include_router(cases_router, dependencies=[Depends(require_access)])
+
+
+from backend.api.auth import router as auth_router
+
+app.include_router(auth_router)
