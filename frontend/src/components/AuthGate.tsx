@@ -10,7 +10,7 @@ type User = {
 }
 
 type Props = {
-  children: ReactNode
+  children: (user: User) => ReactNode
 }
 
 export default function AuthGate({ children }: Props) {
@@ -169,7 +169,7 @@ export default function AuthGate({ children }: Props) {
             Creating predictions and changing cases require an analyst account.
           </p>
         )}
-        {children}
+        {children(user)}
       </>
     )
   }

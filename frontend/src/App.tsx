@@ -26,6 +26,7 @@ type PredictionPage = {
 }
 
 type HistoryProps = {
+  canWrite: boolean
   customerId: string
   risk: string
   offset: number
@@ -34,7 +35,7 @@ type HistoryProps = {
 
 const PAGE_SIZE = 10
 
-function HistoryTable({ risk, offset, customerId, onPageChange }: HistoryProps) {
+function HistoryTable({ risk, offset, customerId, onPageChange, canWrite }: HistoryProps) {
   const [page, setPage] = useState<PredictionPage | null>(null)
   const [error, setError] = useState('')
 
@@ -108,7 +109,7 @@ function HistoryTable({ risk, offset, customerId, onPageChange }: HistoryProps) 
                 <th scope="col">Risk level</th>
                 <th scope="col">Prediction</th>
                 <th scope="col">Model</th>
-                <th scope="col">Follow-up</th>
+                {canWrite && <th scope="col">Follow-up</th>}
               </tr>
             </thead>
             <tbody>
@@ -131,13 +132,15 @@ function HistoryTable({ risk, offset, customerId, onPageChange }: HistoryProps) 
                   </td>
                   <td>{item.prediction === 1 ? 'Likely to churn' : 'Unlikely to churn'}</td>
                   <td>{item.model_version}</td>
-                  <td>
-                    <CreateCaseButton
-                      predictionId={item.prediction_id}
-                      customerId={item.customer_id}
-                      riskLevel={item.risk_level}
-                    />
-                  </td>
+                  {canWrite && (
+                    <td>
+                      <CreateCaseButton
+                        predictionId={item.prediction_id}
+                        customerId={item.customer_id}
+                        riskLevel={item.risk_level}
+                      />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -169,7 +172,7 @@ function HistoryTable({ risk, offset, customerId, onPageChange }: HistoryProps) 
   )
 }
 
-function Dashboard() {
+function Dashboard({ canWrite }: { canWrite: boolean }) {
   const [query, setQuery] = useState({
     risk: '',
     offset: 0,
@@ -196,15 +199,17 @@ function Dashboard() {
         </button>
       </header>
 
-      <PredictionForm
-        onSaved={() => {
-          setQuery({ risk: '', offset: 0, customerId: '' })
-          setCustomerSearch('')
-          setRefresh((value) => value + 1)
-        }}
-      />
+      {canWrite && (
+        <PredictionForm
+          onSaved={() => {
+            setQuery({ risk: '', offset: 0, customerId: '' })
+            setCustomerSearch('')
+            setRefresh((value) => value + 1)
+          }}
+        />
+      )}
 
-      <BatchPanel onFinished={() => setRefresh((value) => value + 1)} />
+      <BatchPanel canWrite={canWrite} onFinished={() => setRefresh((value) => value + 1)} />
 
       <section className="panel" aria-label="Prediction history">
         <div className="toolbar">
@@ -270,6 +275,7 @@ function Dashboard() {
         </div>
 
         <HistoryTable
+          canWrite={canWrite}
           key={`${query.customerId}:${query.risk}:${query.offset}:${refresh}`}
           customerId={query.customerId}
           risk={query.risk}
@@ -280,7 +286,7 @@ function Dashboard() {
         />
       </section>
 
-      <RetentionPanel />
+      <RetentionPanel canWrite={canWrite} />
 
       <p className="footnote">
         Risk categories: Low below 35%, Medium from 35% to below 65%,
@@ -294,7 +300,7 @@ function Dashboard() {
 export default function App() {
   return (
     <AuthGate>
-      <Dashboard />
+      {(user) => <Dashboard canWrite={user.role === 'analyst'} />}
     </AuthGate>
   )
 }

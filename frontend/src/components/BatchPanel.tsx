@@ -292,7 +292,10 @@ function BatchMonitor({
   )
 }
 
-export default function BatchPanel({ onFinished }: Props) {
+export default function BatchPanel({
+  onFinished,
+  canWrite,
+}: Props & { canWrite: boolean }) {
   const [jobId, setJobId] = useState(rememberedJob)
   const [jobInput, setJobInput] = useState(jobId)
   const [file, setFile] = useState<File | null>(null)
@@ -311,7 +314,7 @@ export default function BatchPanel({ onFinished }: Props) {
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (uploading) return
+    if (!canWrite || uploading) return
     setError('')
 
     if (!file || !file.name.toLowerCase().endsWith('.csv')) {
@@ -352,29 +355,33 @@ export default function BatchPanel({ onFinished }: Props) {
       </div>
 
       <div className="batch-controls">
-        <form className="batch-upload" onSubmit={(event) => void upload(event)}>
-          <label className="filter">
-            Customer CSV
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              disabled={uploading}
-              required
-              onChange={(event) => {
-                setFile(event.target.files?.[0] ?? null)
-                setError('')
-              }}
-            />
-          </label>
-          <button className="primary" type="submit" disabled={uploading || !file}>
-            {uploading ? 'Uploading…' : 'Upload and predict'}
-          </button>
-        </form>
+        {canWrite && (
+          <>
+            <form className="batch-upload" onSubmit={(event) => void upload(event)}>
+              <label className="filter">
+                Customer CSV
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  disabled={uploading}
+                  required
+                  onChange={(event) => {
+                    setFile(event.target.files?.[0] ?? null)
+                    setError('')
+                  }}
+                />
+              </label>
+              <button className="primary" type="submit" disabled={uploading || !file}>
+                {uploading ? 'Uploading…' : 'Upload and predict'}
+              </button>
+            </form>
 
-        <p className="form-description">
-          UTF-8 CSV · Up to 5 MiB and 10,000 rows · Customer features only,
-          without the Churn label. Blank TotalCharges values are supported.
-        </p>
+            <p className="form-description">
+              UTF-8 CSV · Up to 5 MiB and 10,000 rows · Customer features only,
+              without the Churn label. Blank TotalCharges values are supported.
+            </p>
+          </>
+        )}
 
         <form
           className="batch-open"

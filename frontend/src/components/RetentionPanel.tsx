@@ -145,9 +145,11 @@ function Notes({
 function CaseEditor({
   initial,
   onChanged,
+  canWrite,
 }: {
   initial: RetentionCase
   onChanged: () => void
+  canWrite: boolean
 }) {
   const [record, setRecord] = useState(initial)
   const [title, setTitle] = useState(initial.title)
@@ -161,7 +163,7 @@ function CaseEditor({
 
   async function saveCase(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy) return
+    if (!canWrite || busy) return
     setBusy(true)
     setError('')
     setMessage('')
@@ -191,7 +193,7 @@ function CaseEditor({
 
   async function addNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || !note.trim()) return
+    if (!canWrite || busy || !note.trim()) return
     setBusy(true)
     setError('')
     setMessage('')
@@ -229,51 +231,61 @@ function CaseEditor({
       )}
       {message && <p className="retention-success" role="status">{message}</p>}
 
-      <form onSubmit={(event) => void saveCase(event)}>
-        <fieldset disabled={busy || record.status === 'resolved'}>
-          <div className="form-grid">
-            <label>
-              Title
-              <input
-                value={title}
-                maxLength={200}
-                required
-                onChange={(event) => setTitle(event.target.value)}
-              />
-            </label>
-            <label>
-              Status
-              <select
-                value={status}
-                onChange={(event) => setStatus(event.target.value as Status)}
-              >
-                <option value="open">Open</option>
-                <option value="in_progress">In progress</option>
-                <option value="resolved">Resolved</option>
-              </select>
-            </label>
-            <label>
-              Priority
-              <select
-                value={priority}
-                onChange={(event) => setPriority(event.target.value as Priority)}
-              >
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </select>
-            </label>
-          </div>
-          {status === 'resolved' && record.status !== 'resolved' && (
-            <p className="form-description">
-              Saving will close this case to further edits. You can still add notes.
-            </p>
-          )}
-          <button className="primary" type="submit" disabled={!title.trim()}>
-            Save case
-          </button>
-        </fieldset>
-      </form>
+      {canWrite && (
+        <form onSubmit={(event) => void saveCase(event)}>
+          <fieldset disabled={busy || record.status === 'resolved'}>
+            <div className="form-grid">
+              <label>
+                Title
+                <input
+                  value={title}
+                  maxLength={200}
+                  required
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+              </label>
+              <label>
+                Status
+                <select
+                  value={status}
+                  onChange={(event) => setStatus(event.target.value as Status)}
+                >
+                  <option value="open">Open</option>
+                  <option value="in_progress">In progress</option>
+                  <option value="resolved">Resolved</option>
+                </select>
+              </label>
+              <label>
+                Priority
+                <select
+                  value={priority}
+                  onChange={(event) => setPriority(event.target.value as Priority)}
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </label>
+            </div>
+            {status === 'resolved' && record.status !== 'resolved' && (
+              <p className="form-description">
+                Saving will close this case to further edits. You can still add notes.
+              </p>
+            )}
+            <button className="primary" type="submit" disabled={!title.trim()}>
+              Save case
+            </button>
+          </fieldset>
+        </form>
+      )}
+
+      {!canWrite && (
+        <div className="form-grid">
+          <p><strong>Title:</strong> {record.title}</p>
+          <p><strong>Status:</strong> {record.status.replace('_', ' ')}</p>
+          <p><strong>Priority:</strong> {record.priority}</p>
+        </div>
+      )}
 
       {record.status === 'resolved' && (
         <p className="form-description">
@@ -282,23 +294,25 @@ function CaseEditor({
         </p>
       )}
 
-      <form className="retention-note-form" onSubmit={(event) => void addNote(event)}>
-        <label className="filter">
-          Add a follow-up note
-          <textarea
-            value={note}
-            maxLength={5000}
-            rows={4}
-            required
-            disabled={busy}
-            placeholder="Record contact attempts, actions, or observed outcomes."
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </label>
-        <button type="submit" disabled={busy || !note.trim()}>
-          Add note
-        </button>
-      </form>
+      {canWrite && (
+        <form className="retention-note-form" onSubmit={(event) => void addNote(event)}>
+          <label className="filter">
+            Add a follow-up note
+            <textarea
+              value={note}
+              maxLength={5000}
+              rows={4}
+              required
+              disabled={busy}
+              placeholder="Record contact attempts, actions, or observed outcomes."
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </label>
+          <button type="submit" disabled={busy || !note.trim()}>
+            Add note
+          </button>
+        </form>
+      )}
 
       <Notes
         key={`${record.case_id}:${notesRevision}`}
@@ -312,9 +326,11 @@ function CaseEditor({
 function CaseDetail({
   caseId,
   onChanged,
+  canWrite,
 }: {
   caseId: string
   onChanged: () => void
+  canWrite: boolean
 }) {
   const [record, setRecord] = useState<RetentionCase | null>(null)
   const [error, setError] = useState('')
@@ -337,10 +353,12 @@ function CaseDetail({
   if (error) return <p className="form-error" role="alert">{error}</p>
   if (!record) return <p role="status">Loading case…</p>
 
-  return <CaseEditor initial={record} onChanged={onChanged} />
+  return <CaseEditor initial={record} onChanged={onChanged} canWrite={canWrite} />
 }
 
-export default function RetentionPanel() {
+export default function RetentionPanel({
+  canWrite,
+}: { canWrite: boolean }) {
   const [filter, setFilter] = useState('')
   const [offset, setOffset] = useState(0)
   const [page, setPage] = useState<Page<RetentionCase> | null>(null)
@@ -430,7 +448,7 @@ export default function RetentionPanel() {
                   <td>{item.priority}</td>
                   <td>
                     <button type="button" onClick={() => setSelected(item.case_id)}>
-                      {selected === item.case_id ? 'Selected' : 'Manage'}
+                      {selected === item.case_id ? 'Selected' : canWrite ? 'Manage' : 'View'}
                     </button>
                   </td>
                 </tr>
@@ -469,7 +487,7 @@ export default function RetentionPanel() {
       {selected && (
         <div className="retention-detail">
           <div className="batch-job-heading">
-            <h3>Manage follow-up</h3>
+            <h3>{canWrite ? 'Manage follow-up' : 'View follow-up'}</h3>
             <button
               type="button"
               onClick={() => setDetailRevision((value) => value + 1)}
@@ -477,12 +495,15 @@ export default function RetentionPanel() {
               Reload case
             </button>
           </div>
-          <p className="form-description">
-            Reloading discards unsaved edits in this form.
-          </p>
+          {canWrite && (
+            <p className="form-description">
+              Reloading discards unsaved edits in this form.
+            </p>
+          )}
           <CaseDetail
             key={`${selected}:${detailRevision}`}
             caseId={selected}
+            canWrite={canWrite}
             onChanged={() => setRefresh((value) => value + 1)}
           />
         </div>
