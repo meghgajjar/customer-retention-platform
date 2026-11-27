@@ -440,3 +440,84 @@ def test_unknown_batch_rows_returns_404(client):
 def test_invalid_batch_rows_id_returns_422(client):
     response = client.get("/api/v1/batch-jobs/not-a-uuid/rows")
     assert response.status_code == 422
+
+
+def test_csv_export_contains_predictions_and_errors(client, customer):
+    invalid = dict(customer, tenure="not-a-number")
+    response = upload(client, [customer, invalid])
+    assert response.status_code == 202
+    job_id = UUID(response.json()["job_id"])
+
+    worker.run_batch(job_id)
+    exported = client.get(f"/api/v1/batch-jobs/{job_id}/results.csv")
+
+    assert exported.status_code == 200
+    assert exported.headers["content-type"].startswith("text/csv")
+    assert "attachment" in exported.headers["content-disposition"]
+    assert exported.headers["cache-control"] == "no-store"
+
+    rows = list(csv.DictReader(
+        io.StringIO(exported.content.decode("utf-8-sig"))
+    ))
+    assert len(rows) == 2
+    assert [row["row_number"] for row in rows] == ["1", "2"]
+    assert rows[0]["row_status"] == "succeeded"
+    assert rows[0]["prediction_id"]
+    assert 0 <= float(rows[0]["churn_probability"]) <= 1
+    assert rows[0]["error_message"] == ""
+    assert rows[1]["row_status"] == "failed"
+    assert rows[1]["prediction_id"] == ""
+    assert "tenure" in rows[1]["error_message"]
+
+
+def test_csv_export_rejects_unfinished_job(client, customer):
+    response = upload(client, [customer])
+    job_id = response.json()["job_id"]
+
+    exported = client.get(f"/api/v1/batch-jobs/{job_id}/results.csv")
+    assert exported.status_code == 409
+
+
+def test_csv_export_unknown_job_returns_404(client):
+    response = client.get(
+        f"/api/v1/batch-jobs/{uuid4()}/results.csv"
+    )
+    assert response.status_code == 404
+
+
+def test_csv_export_neutralizes_uploaded_formula(client, customer):
+    invalid = dict(customer, customer_id="=1+1")
+    response = upload(client, [invalid])
+    assert response.status_code == 202
+    job_id = UUID(response.json()["job_id"])
+
+    worker.run_batch(job_id)
+    exported = client.get(f"/api/v1/batch-jobs/{job_id}/results.csv")
+    assert exported.status_code == 200
+
+    rows = list(csv.DictReader(
+        io.StringIO(exported.content.decode("utf-8-sig"))
+    ))
+    assert rows[0]["row_status"] == "failed"
+    assert rows[0]["customer_id"] == "'=1+1"
+
+
+def test_csv_export_failed_job_includes_pending_rows(
+    client, customer, batch_env
+):
+    sessions, _ = batch_env
+    response = upload(client, [customer])
+    job_id = UUID(response.json()["job_id"])
+
+    with sessions.begin() as db:
+        db.get(BatchJobRecord, job_id).model_sha256 = "0" * 64
+
+    assert worker.run_batch(job_id)["status"] == "failed"
+    exported = client.get(f"/api/v1/batch-jobs/{job_id}/results.csv")
+    assert exported.status_code == 200
+
+    rows = list(csv.DictReader(
+        io.StringIO(exported.content.decode("utf-8-sig"))
+    ))
+    assert rows[0]["row_status"] == "pending"
+    assert rows[0]["prediction_id"] == ""

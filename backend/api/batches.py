@@ -284,3 +284,95 @@ def get_batch_rows(
         offset=offset,
         has_more=len(records) > limit,
     )
+import csv
+import io
+
+from fastapi.responses import Response
+
+
+def csv_safe_text(value: str | None) -> str:
+    """Prevent uploaded text from becoming a spreadsheet formula."""
+    text = value or ""
+    if text.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + text
+    if text.startswith(("\t", "\r", "\n")):
+        return "'" + text
+    return text
+
+
+@router.get("/{job_id}/results.csv")
+def download_batch_results(
+    job_id: UUID,
+    db: Session = Depends(get_db),
+):
+    try:
+        job = db.get(BatchJobRecord, job_id)
+        if job is None:
+            raise HTTPException(404, "Batch job not found.")
+        if job.status not in ("completed", "failed"):
+            raise HTTPException(
+                409, "Results can be downloaded after processing finishes."
+            )
+
+        records = db.execute(
+            select(BatchRowRecord, PredictionRecord)
+            .outerjoin(
+                PredictionRecord,
+                PredictionRecord.prediction_id
+                == BatchRowRecord.prediction_id,
+            )
+            .where(BatchRowRecord.job_id == job_id)
+            .order_by(BatchRowRecord.row_number)
+        ).all()
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            503, "Batch results are temporarily unavailable."
+        ) from None
+
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow([
+        "job_id",
+        "row_number",
+        "customer_id",
+        "row_status",
+        "prediction_id",
+        "churn_probability",
+        "prediction",
+        "risk_level",
+        "model_version",
+        "error_message",
+    ])
+
+    for row, prediction in records:
+        customer_id = (
+            prediction.customer_id
+            if prediction is not None
+            else row.input_data.get("customer_id")
+        )
+
+        writer.writerow([
+            str(job_id),
+            row.row_number,
+            csv_safe_text(customer_id),
+            row.status,
+            str(prediction.prediction_id) if prediction else "",
+            prediction.churn_probability if prediction else "",
+            prediction.prediction if prediction else "",
+            prediction.risk_level if prediction else "",
+            csv_safe_text(job.model_version),
+            csv_safe_text(row.error_message),
+        ])
+
+    return Response(
+        content=output.getvalue().encode("utf-8-sig"),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="batch-{job_id}-results.csv"'
+            ),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

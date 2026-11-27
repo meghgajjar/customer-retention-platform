@@ -187,6 +187,18 @@ function BatchMonitor({
         </>
       )}
 
+      {job && (job.status === 'completed' || job.status === 'failed') && (
+        <p>
+          <a
+            className="batch-download"
+            href={`/api/v1/batch-jobs/${jobId}/results.csv`}
+            download
+          >
+            Download all results (CSV)
+          </a>
+        </p>
+      )}
+
       <div className="batch-results-heading">
         <h3>Row results</h3>
         <label className="filter">

@@ -201,3 +201,19 @@ td { font-size: 13px; }
   .batch-open .filter { max-width: none; }
   .batch-controls input { width: 100%; }
 }
+
+.batch-download {
+  display: inline-block;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #2459d3;
+  color: white;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+}
+.batch-download:hover { background: #1947b5; }
+.batch-download:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 3px;
+}
